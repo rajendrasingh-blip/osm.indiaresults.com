@@ -1,6 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-
-export type RoleType = "STUDENT | ADMIN | EXAMINER";
+import { RoleType } from "../types/globalTypes";
 
 export interface IUser extends Document {
     name: string,
@@ -31,8 +30,8 @@ const UserSchema = new Schema({
     },
     role: {
         type: String,
-        enum: ["STUDENT", "ADMIN", "EXAMINER"],
-        default: "STUDENT"
+        enum: ["HEADEXAMINER", "EXAMINER", "ADMIN", "VIEWER"],
+        default: "VIEWER"
     },
     isActive: {
         type: Boolean,

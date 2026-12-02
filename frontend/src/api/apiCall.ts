@@ -113,6 +113,18 @@ export const getCurrentAnswerSheetApi = async (pdfId: string | null) => {
   }
 }
 
+export const getQuestionsByExamIdAndSubjectApi = async (examId: string, subject: string) => {
+  try {
+    const res = await axiosBase.get(`/exam/questions/${examId}/${subject}`);
+    if (res.data.success) {
+      return res?.data;
+    }
+  }
+  catch (error) {
+    console.log(error)
+  }
+}
+
 
 export const saveMarkApi = async (param: any) => {
   try {

@@ -55,11 +55,11 @@ export interface IPageCoordinate {
 }
 
 export interface ICoordinateMap extends Document {
-  studentId: mongoose.Types.ObjectId;
-  studentName: string;
   examId: mongoose.Types.ObjectId;
   pdfId: string;
-
+  board: string;
+  className: string;
+  subject: string;
   pages: IPageCoordinate[];
 
   version: number;
@@ -180,22 +180,24 @@ const pageCoordinateSchema = new Schema<IPageCoordinate>(
 
 const coordinateMapSchema = new Schema<ICoordinateMap>(
   {
-    studentId: {
-      type: Schema.Types.ObjectId,
-      ref: "Student",
-      required: true,
-      index: true,
-    },
-    studentName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
     examId: {
       type: Schema.Types.ObjectId,
       ref: "Exam",
       required: true,
       index: true,
+    },
+
+    board: {
+      type: String,
+      required: true,
+    },
+    className: {
+      type: String,
+      required: true,
+    },
+    subject: {
+      type: String,
+      required: true,
     },
 
     pdfId: {

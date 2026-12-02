@@ -390,6 +390,18 @@ function normalizeGeminiQuestion(
         return null;
     }
 
+    const validMarkerKinds = [
+        "main_question",
+        "sub_part_only",
+    ];
+
+    if (
+        !validMarkerKinds.includes(
+            question?.markerKind
+        )
+    ) {
+        return null;
+    }
 
     const x =
         clamp(
@@ -469,23 +481,19 @@ function normalizeGeminiQuestion(
 
 
     return {
-
         qNo,
 
         subPart:
-            question?.subPart ??
-            null,
+            question?.subPart ?? null,
+
+        markerKind:
+            question.markerKind,
 
         x,
-
         y,
-
         width,
-
         height,
-
         confidence,
-
         reason,
     };
 }
@@ -523,10 +531,10 @@ function deduplicateQuestions(
             result.find(existing => {
 
                 if (
-                    existing.qNo !==
-                    question.qNo
+                    existing.qNo !== question.qNo ||
+                    String(existing.subPart || "").trim().toLowerCase() !==
+                    String(question.subPart || "").trim().toLowerCase()
                 ) {
-
                     return false;
                 }
 
@@ -679,7 +687,8 @@ function createAnswerRegions(
                     current.subPart ??
                     null,
 
-
+                markerKind:
+                    current.markerKind,
                 // -------------------------------------------------------------
                 // Answer area
                 // -------------------------------------------------------------
@@ -850,6 +859,23 @@ async function main() {
     const outputPath =
         process.argv[3];
 
+    let pageContext = {
+        activeQNo: null,
+        lastSubPart: null,
+    };
+
+    try {
+        pageContext = {
+            ...pageContext,
+            ...JSON.parse(
+                process.argv[4] || "{}"
+            ),
+        };
+    } catch {
+        console.warn(
+            "Invalid page context. Using empty context."
+        );
+    }
 
     if (
         !imagePath ||
@@ -943,10 +969,9 @@ async function main() {
     );
 
     console.log(
-        `Normalization: ${
-            normalization.crop.applied
-                ? "applied"
-                : "not applied"
+        `Normalization: ${normalization.crop.applied
+            ? "applied"
+            : "not applied"
         }`
     );
 
@@ -992,14 +1017,10 @@ async function main() {
 
         const detected =
             await detectQuestionNumbersWithGemini({
-
                 imagePath,
-
-                imageWidth:
-                    width,
-
-                imageHeight:
-                    height,
+                imageWidth: width,
+                imageHeight: height,
+                pageContext,
             });
 
 

@@ -3,8 +3,8 @@
 import { updateRoleApi } from "@/api/apiCall";
 import { User } from "@/types/globalTypes";
 import { useState } from "react";
+import { roles } from "../constant/roles";
 
-const roles = [{ id: 1, role: "ADMIN" }, { id: 2, role: "EXAMINER" }, { id: 3, role: "STUDENT" }];
 interface UpdateRoleModalProps {
     onClose: (value: boolean) => void;
     selectedUser: User;

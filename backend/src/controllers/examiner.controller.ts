@@ -3,7 +3,7 @@ import { Request, Response } from "express";
 import { StudentAnswerSheet } from "../models/StudentAnswerSheet";
 import { CoordinateMap } from "../models/CoordinateMap";
 import { Exam } from "../models/Exam";
-import { ExaminerMark } from "../models/ExaminerMark";
+import AwardedMark from "../models/AwardedMark";
 import mongoose from "mongoose";
 
 export const getExaminerAnswerSheet = async (
@@ -67,7 +67,9 @@ export const getExaminerAnswerSheet = async (
         pdfId: answerSheet.pdfId,
         originalFileName:
           answerSheet.originalFileName,
-
+        board: answerSheet.board,
+        className: answerSheet.className,
+        subject: answerSheet.subject,
         totalPages:
           answerSheet.totalPages,
 
@@ -107,6 +109,7 @@ export const getExaminerAnswerSheet = async (
 };
 
 
+
 export const saveExaminerMark = async (
   req: Request,
   res: Response
@@ -118,27 +121,36 @@ export const saveExaminerMark = async (
       qNo,
       subPart,
       awardedMarks,
+      maxMarks,
       x,
       y,
     } = req.body;
 
+    // Required validation
     if (
       !answerSheetId ||
       pageNumber === undefined ||
       !qNo ||
-      awardedMarks === undefined
+      awardedMarks === undefined ||
+      maxMarks === undefined
     ) {
       return res.status(400).json({
         success: false,
         message:
-          "answerSheetId, pageNumber, qNo and awardedMarks are required",
+          "answerSheetId, pageNumber, qNo, awardedMarks and maxMarks are required",
+      });
+    }
+
+    // Validate answer sheet ID
+    if (!mongoose.Types.ObjectId.isValid(answerSheetId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid answerSheetId",
       });
     }
 
     const answerSheet =
-      await StudentAnswerSheet.findById(
-        answerSheetId
-      );
+      await StudentAnswerSheet.findById(answerSheetId);
 
     if (!answerSheet) {
       return res.status(404).json({
@@ -147,6 +159,40 @@ export const saveExaminerMark = async (
       });
     }
 
+    // Validate page number
+    const page = Number(pageNumber);
+
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page number",
+      });
+    }
+
+    const normalizedQNo = String(qNo).trim();
+
+    const normalizedSubPart = String(
+      subPart ?? "main"
+    ).trim().toLowerCase() || "main";
+
+    const marks = Number(awardedMarks);
+    const maximumMarks = Number(maxMarks);
+
+    // Validate marks
+    if (
+      !Number.isFinite(maximumMarks) ||
+      maximumMarks < 0 ||
+      !Number.isFinite(marks) ||
+      marks < 0 ||
+      marks > maximumMarks
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Awarded marks must be between 0 and ${maximumMarks}`,
+      });
+    }
+
+    // Check coordinate map
     const coordinateMap =
       await CoordinateMap.findOne({
         pdfId: answerSheet.pdfId,
@@ -159,120 +205,63 @@ export const saveExaminerMark = async (
       });
     }
 
-    const page =
-      coordinateMap.pages.find(
-        (p) =>
-          p.pageNumber ===
-          Number(pageNumber)
-      );
+    const pageData = coordinateMap.pages.find(
+      (p) => p.pageNumber === page
+    );
 
-    if (!page) {
+    if (!pageData) {
       return res.status(404).json({
         success: false,
         message: "Page not found",
       });
     }
 
-    const normalizedSubPart =
-      String(
-        subPart ?? "main"
-      )
-        .trim()
-        .toLowerCase() || "main";
+    // Generate a safe unique question key
+    const markKey = "m_" + Buffer.from(
+      `${page}_${normalizedQNo}_${normalizedSubPart}`
+    ).toString("base64url");
 
-    const region =
-      page.regions.find(
-        (r) =>
-          r.qNo === String(qNo) &&
-          String(
-            r.subPart ?? "main"
-          )
-            .trim()
-            .toLowerCase() ===
-          normalizedSubPart
-      );
+    // Update individual question fields
+    const updateFields: Record<string, any> = {
+      [`marks.${markKey}.pageNumber`]: page,
+      [`marks.${markKey}.qNo`]: normalizedQNo,
+      [`marks.${markKey}.subPart`]: normalizedSubPart,
+      [`marks.${markKey}.maxMarks`]: maximumMarks,
+      [`marks.${markKey}.awardedMarks`]: marks,
+    };
 
-    if (!region) {
-      return res.status(404).json({
-        success: false,
-        message:
-          "Question region not found",
-      });
+    if (x !== undefined) {
+      updateFields[`marks.${markKey}.x`] = Number(x);
     }
 
-    const maxMarks =
-      Number(region.maxMarks ?? 0);
-
-    const marks =
-      Number(awardedMarks);
-
-    if (
-      !Number.isFinite(marks) ||
-      marks < 0 ||
-      marks > maxMarks
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: `Awarded marks must be between 0 and ${maxMarks}`,
-      });
+    if (y !== undefined) {
+      updateFields[`marks.${markKey}.y`] = Number(y);
     }
 
-    const saved =
-      await ExaminerMark.findOneAndUpdate(
-        {
-          answerSheetId:
-            answerSheet._id,
-
-          pageNumber:
-            Number(pageNumber),
-
-          qNo: String(qNo),
-
-          subPart:
-            normalizedSubPart,
+    const saved = await AwardedMark.findOneAndUpdate(
+      {
+        answerSheetId: answerSheet._id,
+      },
+      {
+        $set: {
+          examId: answerSheet.examId,
+          ...updateFields,
         },
-        {
-          answerSheetId:
-            answerSheet._id,
-
-          examId:
-            answerSheet.examId,
-
-          pageNumber:
-            Number(pageNumber),
-
-          qNo: String(qNo),
-
-          subPart:
-            normalizedSubPart,
-
-          maxMarks,
-
-          awardedMarks: marks,
-
-          x:
-            x !== undefined
-              ? Number(x)
-              : undefined,
-
-          y:
-            y !== undefined
-              ? Number(y)
-              : undefined,
-        },
-        {
-          new: true,
-          upsert: true,
-          setDefaultsOnInsert: true,
-        }
-      );
+      },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+        runValidators: true,
+      }
+    );
 
     return res.status(200).json({
       success: true,
       message: "Marks saved successfully",
-
       mark: saved,
     });
+
   } catch (error) {
     console.error(
       "saveExaminerMark error:",
@@ -281,11 +270,11 @@ export const saveExaminerMark = async (
 
     return res.status(500).json({
       success: false,
-      message:
-        "Failed to save examiner marks",
+      message: "Failed to save examiner marks",
     });
   }
 };
+
 
 export const getAnswerSheetPdf = async (
   req: Request,
@@ -376,7 +365,7 @@ export const getAnsweredQuestionData = async (
 ) => {
   try {
     const { answerSheetId } = req.query;
-  
+
     if (!answerSheetId) {
       return res.status(400).json({
         success: false,
@@ -388,20 +377,20 @@ export const getAnsweredQuestionData = async (
       typeof answerSheetId !== "string" ||
       !mongoose.Types.ObjectId.isValid(answerSheetId)
     ) {
-      
+
       return res.status(400).json({
         success: false,
         message: "Invalid answerSheetId",
       });
     }
 
-    const saved = await ExaminerMark.find({
+    const saved = await AwardedMark.find({
       answerSheetId: new mongoose.Types.ObjectId(answerSheetId)
     }).sort({
       pageNumber: 1,
       qNo: 1,
     });
-    
+
     return res.status(200).json({
       success: true,
       data: saved,

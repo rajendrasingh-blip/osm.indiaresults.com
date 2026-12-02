@@ -1,5 +1,5 @@
 
-export type RoleType = "STUDENT | ADMIN | EXAMINER";
+export type RoleType = "HEADEXAMINER | EXAMINER | ADMIN | VIEWER";
 export interface Question {
   qNo: number;
   subPart: string;

@@ -37,7 +37,10 @@ const Login = () => {
       else if (role === "EXAMINER") {
         router.replace("/examiner");
       }
-      else if (role === "STUDENT") {
+      else if (role === "HEADEXAMINER") {
+        router.replace("/head-examiner");
+      }
+      else if (role === "VIEWER") {
         router.replace("/common-dashboard");
       }
       else {
@@ -56,7 +59,6 @@ const Login = () => {
     <main className="min-h-screen flex items-center justify-center bg-slate-100 px-4 py-8">
       <div className="w-full max-w-5xl grid md:grid-cols-2 bg-white rounded-2xl shadow-xl overflow-hidden">
         <div className="hidden md:flex flex-col justify-between bg-gradient-to-br from-blue-950 via-blue-800 to-blue-600 p-10 text-white">
-
           <div>
             <div className="flex items-center gap-3">
               <div className="bg-white/15 p-3 rounded-xl">

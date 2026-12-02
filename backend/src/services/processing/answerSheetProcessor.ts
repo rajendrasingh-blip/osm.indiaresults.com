@@ -10,14 +10,16 @@ import { Exam } from "../../models/Exam";
 interface ProcessingJobData {
     answerSheetId: string;
     pdfId: string;
-    studentId: string;
     examId: string;
+    board: string
+    className: string
+    subject: string
 }
 
 interface DetectorQuestion {
     qNo: number;
     subPart?: string | null;
-
+    markerKind?: "main_question" | "sub_part_only";
     region?: {
         x1: number;
         y1: number;
@@ -55,7 +57,10 @@ interface DetectorQuestion {
 interface DetectorResult {
     pageWidth?: number;
     pageHeight?: number;
-
+    pageContext: {
+        activeQNo: number | null;
+        lastSubPart: string | null;
+    }
     normalization?: {
         crop?: {
             left?: number;
@@ -120,6 +125,10 @@ interface PageInfo {
     width: number;
     height: number;
     regions: PageRegion[];
+    previousPageContext: {
+        activeQNo: number | null;
+        lastSubPart: string | null;
+    }
 }
 
 /* -------------------------------------------------------
@@ -250,7 +259,11 @@ function mapDetectorToOriginalCoordinates(
 
 async function runQuestionDetector(
     imagePath: string,
-    outputDir: string
+    outputDir: string,
+    pageContext: {
+        activeQNo: number | null;
+        lastSubPart: string | null;
+    }
 ): Promise<DetectorResult> {
     return new Promise((resolve, reject) => {
         const detectorPath = path.resolve(
@@ -280,6 +293,7 @@ async function runQuestionDetector(
                 detectorPath,
                 imagePath,
                 outputDir,
+                JSON.stringify(pageContext),
             ],
             {
                 cwd: process.cwd(),
@@ -449,8 +463,13 @@ function buildRegions(
     questions: DetectorQuestion[],
     pageWidth: number,
     pageHeight: number,
-    exam: any
+    exam: any,
+    previousPageContext: {
+        activeQNo: number | null;
+        lastSubPart: string | null;
+    }
 ): PageRegion[] {
+
     const sorted = [...questions].sort(
         (a, b) => {
             const ay =
@@ -468,6 +487,62 @@ function buildRegions(
     );
 
     const regions: PageRegion[] = [];
+
+    // --------------------------------------------------
+    // PREVIOUS PAGE CONTINUATION
+    // --------------------------------------------------
+
+    const previousQNo =
+        previousPageContext.activeQNo;
+
+    const previousSubPart =
+        previousPageContext.lastSubPart;
+
+    if (sorted.length === 0) {
+
+        if (!previousQNo) {
+            return [];
+        }
+
+        const maxMarks = getMaxMarks(
+            exam,
+            previousQNo
+        );
+
+        return [{
+            qNo: String(previousQNo),
+
+            ...(previousSubPart
+                ? { subPart: previousSubPart }
+                : {}),
+
+            yTop: 0,
+            yBottom: pageHeight,
+
+            confidence: 0.5,
+
+            detectionMethod: "gemini",
+
+            ...(maxMarks !== undefined
+                ? { maxMarks }
+                : {}),
+
+            reason:
+                "Continued from previous page",
+
+            verifiedReason: null,
+            reasonVerified: false,
+
+            region: {
+                x1: 0,
+                y1: 0,
+                x2: pageWidth,
+                y2: pageHeight,
+                width: pageWidth,
+                height: pageHeight,
+            },
+        }];
+    }
 
     for (let index = 0; index < sorted.length; index++) {
         const current = sorted[index];
@@ -620,6 +695,68 @@ function buildRegions(
 
         regions.push(region);
     }
+
+    // --------------------------------------------------
+    // TOP AREA CONTINUATION
+    // --------------------------------------------------
+
+    if (previousQNo && sorted.length > 0) {
+
+        const firstQuestion = sorted[0];
+
+        const firstY =
+            firstQuestion.region?.y1 ??
+            firstQuestion.questionNumberBox?.y ??
+            0;
+
+        const carryBottom = Math.max(
+            0,
+            Math.floor(firstY - 46)
+        );
+
+        if (carryBottom > 0) {
+
+            const maxMarks = getMaxMarks(
+                exam,
+                previousQNo
+            );
+
+            regions.unshift({
+                qNo: String(previousQNo),
+
+                ...(previousSubPart
+                    ? { subPart: previousSubPart }
+                    : {}),
+
+                yTop: 0,
+                yBottom: carryBottom,
+
+                confidence: 0.5,
+
+                detectionMethod: "gemini",
+
+                ...(maxMarks !== undefined
+                    ? { maxMarks }
+                    : {}),
+
+                reason:
+                    "Answer continuation from previous page",
+
+                verifiedReason: null,
+                reasonVerified: false,
+
+                region: {
+                    x1: 0,
+                    y1: 0,
+                    x2: pageWidth,
+                    y2: carryBottom,
+                    width: pageWidth,
+                    height: carryBottom,
+                },
+            });
+        }
+    }
+
 
     return regions;
 }
@@ -777,25 +914,8 @@ export async function processAnswerSheet(
 ): Promise<void> {
     const jobData = job.data;
 
-    console.log(
-        "========================================"
-    );
-
-    console.log(
-        `Processing Answer Sheet: ${answerSheetId}`
-    );
-
-    console.log(
-        `PDF ID: ${jobData.pdfId}`
-    );
-
-    console.log(
-        `Exam ID: ${jobData.examId}`
-    );
-
-    console.log(
-        "========================================"
-    );
+    console.log("========================================");
+    console.log(`Processing Answer Sheet: ${answerSheetId}`);
 
     /* ---------------------------------------------------
        LOAD ANSWER SHEET
@@ -811,7 +931,6 @@ export async function processAnswerSheet(
             `Answer sheet not found: ${answerSheetId}`
         );
     }
-
     /* ---------------------------------------------------
        LOAD EXAM
     --------------------------------------------------- */
@@ -840,8 +959,6 @@ export async function processAnswerSheet(
      *
      * This supports common fields.
      */
-    const answerSheetAny =
-        answerSheet as any;
 
     const pdfPath = answerSheet.filePath;
 
@@ -962,8 +1079,10 @@ export async function processAnswerSheet(
      *
      * 1
      */
-    const seenQuestionKeys =
-        new Set<string>();
+    let pageContext = {
+        activeQNo: null as number | null,
+        lastSubPart: null as string | null,
+    };
 
     for (
         let index = 0;
@@ -1025,11 +1144,15 @@ export async function processAnswerSheet(
         /* -----------------------------------------------
            RUN GEMINI DETECTOR
         ------------------------------------------------ */
+        const previousPageContext = {
+            ...pageContext,
+        };
 
         let detectorResult =
             await runQuestionDetector(
                 imagePath,
-                pageDetectorDir
+                pageDetectorDir,
+                previousPageContext
             );
 
         console.log(
@@ -1083,35 +1206,58 @@ export async function processAnswerSheet(
         /* -----------------------------------------------
            BUILD CLICKABLE REGIONS
         ------------------------------------------------ */
+        const regions = buildRegions(
+            questions,
+            pageWidth,
+            pageHeight,
+            exam,
+            previousPageContext
+        );
 
-        const regions =
-            buildRegions(
-                questions,
-                pageWidth,
-                pageHeight,
-                exam
-            );
-
-        /* -----------------------------------------------
-           MARK SEEN QUESTIONS
-        ------------------------------------------------ */
-
-        for (const question of questions) {
-            const key =
-                getQuestionKey(
-                    question.qNo,
-                    question.subPart
-                );
-
-            seenQuestionKeys.add(key);
-        }
-
+        // ADD THIS CODE
         pages.push({
             pageNumber,
             width: pageWidth,
             height: pageHeight,
             regions,
+            previousPageContext,
         });
+
+        console.log(
+            `Page ${pageNumber}: ${regions.length} regions created`
+        );
+        // --------------------------------------------------
+        // UPDATE PAGE CONTEXT
+        // --------------------------------------------------
+
+        for (const question of questions) {
+
+            const markerKind =
+                question.markerKind ??
+                (question.subPart
+                    ? "sub_part_only"
+                    : "main_question");
+
+            if (markerKind === "main_question") {
+
+                pageContext.activeQNo =
+                    Number(question.qNo);
+
+                pageContext.lastSubPart =
+                    question.subPart || null;
+            }
+
+            else if (
+                markerKind === "sub_part_only" &&
+                Number(question.qNo) ===
+                pageContext.activeQNo
+            ) {
+
+                pageContext.lastSubPart =
+                    question.subPart ||
+                    pageContext.lastSubPart;
+            }
+        }
 
         /* -----------------------------------------------
            PROGRESS
@@ -1134,6 +1280,20 @@ export async function processAnswerSheet(
         );
     }
 
+    const totalRegions = pages.reduce(
+        (total, page) => total + page.regions.length,
+        0
+    );
+
+    console.log("Total pages:", pages.length);
+    console.log("Total detected regions:", totalRegions);
+
+    if (totalRegions === 0) {
+        throw new Error(
+            "No question coordinates detected. CoordinateMap not saved."
+        );
+    }
+
     /* ---------------------------------------------------
        SAVE COORDINATE MAP
     --------------------------------------------------- */
@@ -1148,16 +1308,14 @@ export async function processAnswerSheet(
                 pdfId: jobData.pdfId,
             },
             {
-                studentId:
-                    jobData.studentId,
-
-                examId:
-                    jobData.examId,
-
-                pdfId:
-                    jobData.pdfId,
-
-                pages,
+                $set: {
+                    examId: jobData.examId,
+                    pdfId: jobData.pdfId,
+                    board: jobData.board,
+                    className: jobData.className,
+                    subject: jobData.subject,
+                    pages,
+                },
 
                 $inc: {
                     version: 1,

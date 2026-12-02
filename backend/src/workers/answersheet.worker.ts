@@ -20,8 +20,10 @@ import { connectDatabase } from "../config/db";
 interface AnswerSheetJob {
   answerSheetId: string;
   pdfId: string;
-  studentId: string;
   examId: string;
+  board: string;
+  className: string;
+  subject: string;
 }
 
 async function startWorker() {

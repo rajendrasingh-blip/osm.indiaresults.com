@@ -1,5 +1,5 @@
 
-
+export type RoleType = "HEADEXAMINER | EXAMINER | ADMIN | VIEWER";
 export interface IExam extends Document {
     name: string;
     board: string;

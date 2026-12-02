@@ -27,8 +27,12 @@ const ai =
 
 const MODEL =
     process.env.GEMINI_MODEL ||
-    "gemini-2.5-flash-lite";
+    "gemini-3.5-flash-lite";
 
+const VALID_MARKER_KINDS = [
+    "main_question",
+    "sub_part_only",
+];
 
 // ============================================================================
 // DETECT QUESTION NUMBERS FROM WHOLE PAGE
@@ -38,6 +42,7 @@ export async function detectQuestionNumbersWithGemini({
     imagePath,
     imageWidth,
     imageHeight,
+    pageContext = {},
 }) {
 
     try {
@@ -56,7 +61,6 @@ export async function detectQuestionNumbersWithGemini({
             imageBuffer.toString(
                 "base64"
             );
-
 
         // ====================================================================
         // PROMPT
@@ -189,6 +193,374 @@ qNo = 2
 subPart = "b"
 
 
+===============================================================================
+NUMERIC SUB-QUESTIONS UNDER A MAIN QUESTION
+===============================================================================
+
+IMPORTANT:
+
+A student may write a MAIN QUESTION NUMBER using numeric digits
+and then write multiple SUB-QUESTIONS under that main question
+using numeric digits as well.
+
+This is a valid answer-sheet writing pattern, even if the student
+does not follow the usual Roman or alphabetical sub-part format.
+
+The student may mistakenly or intentionally use numeric digits
+for both main questions and sub-questions.
+
+You MUST distinguish between:
+
+1. A MAIN QUESTION NUMBER.
+2. A NUMERIC SUB-QUESTION NUMBER belonging to that main question.
+
+-------------------------------------------------------------------------------
+CASE 1: NUMERIC SUB-QUESTIONS UNDER A MAIN QUESTION
+-------------------------------------------------------------------------------
+
+Example:
+
+Q1. MCQs:
+
+1. [Student answer]
+2. [Student answer]
+3. [Student answer]
+4. [Student answer]
+5. [Student answer]
+
+In this situation:
+
+Q1 is the MAIN QUESTION.
+
+The numbers 1, 2, 3, 4, 5 are SUB-QUESTION NUMBERS
+belonging to MAIN QUESTION 1.
+
+Return:
+
+Entry 1:
+qNo = 1
+subPart = "1"
+markerKind = "sub_part_only"
+
+Entry 2:
+qNo = 1
+subPart = "2"
+markerKind = "sub_part_only"
+
+Entry 3:
+qNo = 1
+subPart = "3"
+markerKind = "sub_part_only"
+
+Entry 4:
+qNo = 1
+subPart = "4"
+markerKind = "sub_part_only"
+
+Entry 5:
+qNo = 1
+subPart = "5"
+markerKind = "sub_part_only"
+
+
+-------------------------------------------------------------------------------
+CASE 2: A NEW MAIN QUESTION STARTS, FOLLOWED BY NUMERIC SUB-QUESTIONS
+-------------------------------------------------------------------------------
+
+Example:
+
+Q1. MCQs:
+
+1. [Answer]
+2. [Answer]
+3. [Answer]
+
+Q2. Fill in the blanks:
+
+1. [Answer]
+2. [Answer]
+3. [Answer]
+4. [Answer]
+
+In this situation:
+
+Q1 is the first MAIN QUESTION.
+
+Numbers 1, 2, 3 under Q1 are its SUB-QUESTIONS.
+
+Q2 is a NEW MAIN QUESTION.
+
+The numeric sequence starts again under Q2.
+
+Numbers 1, 2, 3, 4 under Q2 are its SUB-QUESTIONS.
+
+Return:
+
+For Q1:
+qNo = 1
+subPart = "1", "2", "3"
+
+For Q2:
+qNo = 2
+subPart = "1", "2", "3", "4"
+
+All numeric sub-question detections must have:
+
+markerKind = "sub_part_only"
+
+
+-------------------------------------------------------------------------------
+CASE 3: NUMERIC SUB-QUESTIONS CONTINUE ON THE NEXT PAGE
+-------------------------------------------------------------------------------
+
+Example:
+
+Previous page:
+
+Q1. MCQs:
+
+1. [Answer]
+2. [Answer]
+3. [Answer]
+
+Current page:
+
+4. [Answer]
+5. [Answer]
+6. [Answer]
+
+If the current page visually contains numeric entries continuing
+the previous main question, and no new main question is started:
+
+qNo = previous active main question number
+
+subPart = exact visible numeric label
+
+markerKind = "sub_part_only"
+
+
+-------------------------------------------------------------------------------
+HOW TO DISTINGUISH A MAIN QUESTION FROM A NUMERIC SUB-QUESTION
+-------------------------------------------------------------------------------
+
+Do NOT classify a number as a MAIN QUESTION only because
+it is written as a standalone numeric digit.
+
+Before classifying a numeric marker, inspect the surrounding
+visual context of the COMPLETE PAGE.
+
+Consider these signals:
+
+1. A main question may be written as Q1, Q.1, Question 1,
+   Ans 1, or simply 1.
+
+2. A main question may be followed by a heading or instruction,
+   such as MCQs, Fill up, True/False, Short Answer, etc.
+
+3. Numeric entries appearing below a clearly identified main
+   question heading may be its sub-questions.
+
+4. Numeric sub-questions may be written as:
+   1.
+   1)
+   (1)
+   1:
+   or simply 1
+
+5. Multiple numeric entries arranged vertically with similar
+   formatting and continuous answer-writing structure may
+   belong to the same main question.
+
+6. If a clearly identifiable new main question starts, update
+   the active main question number.
+
+7. If numeric numbering restarts after a new main question,
+   treat the new numeric entries as sub-questions of that
+   newly identified main question when the visual structure
+   supports this interpretation.
+
+8. Use previous page context when the current page contains
+   continuation entries without a new main question marker.
+
+9. Preserve the exact visible numeric sub-question label
+   as a STRING.
+
+10. Never invent missing sub-question numbers.
+
+
+-------------------------------------------------------------------------------
+IMPORTANT: DO NOT CONFUSE NUMERIC SUB-QUESTIONS WITH NEW MAIN QUESTIONS
+-------------------------------------------------------------------------------
+
+A numeric sequence such as:
+
+1, 2, 3, 4, 5
+
+does NOT automatically mean five separate main questions.
+
+If these entries visually belong to a previously identified
+main question, detect them as its sub-questions.
+
+However, do not blindly assign every subsequent numeric entry
+to the previous main question.
+
+If a clearly separate new main question is detected, it MUST
+override the previous active main question context.
+
+Use the complete page layout, headings, numbering style,
+answer continuity and visual grouping to make this decision.
+
+
+-------------------------------------------------------------------------------
+SUB-PART FIELD RULE
+-------------------------------------------------------------------------------
+
+The subPart field is OPTIONAL.
+
+If a main question has no visible sub-question:
+subPart = null
+
+If a Roman sub-part is visible:
+subPart = "i", "ii", "iii", etc.
+
+If an alphabetical sub-part is visible:
+subPart = "a", "b", "c", etc.
+
+If a numeric sub-question is clearly visible:
+subPart = "1", "2", "3", etc.
+
+Always preserve the actual visible sub-question label as a STRING.
+
+Never invent a subPart when it is not visible.
+
+
+===============================================================================
+END OF NUMERIC SUB-QUESTION RULES
+===============================================================================
+
+
+===============================================================================
+PREVIOUS PAGE CONTINUATION CONTEXT
+===============================================================================
+
+Previous page context:
+
+Active main question:
+${pageContext.activeQNo ?? "NONE"}
+
+Last detected sub-part:
+${pageContext.lastSubPart ?? "NONE"}
+
+
+IMPORTANT CONTINUATION RULES:
+
+The student follows the exact sub-part numbering format
+given in the original question paper.
+
+The format may be:
+
+Alphabetical:
+(a), (b), (c), (d), (e)
+
+Roman:
+(i), (ii), (iii), (iv), (v)
+
+Other formats may also exist.
+
+
+CASE 1: SUB-PART ONLY CONTINUATION
+
+Suppose the previous page ended with:
+
+Q1 (xiii)
+
+And the current page starts with:
+
+(xiv)
+(xv)
+(xvi)
+
+The student has NOT written the main question number again.
+
+In this case:
+
+qNo = previous active main question number
+subPart = exact visible sub-part
+markerKind = "sub_part_only"
+
+
+CASE 2: ALPHABETICAL CONTINUATION
+
+Previous page:
+
+Q2 (c)
+
+Current page:
+
+(d)
+(e)
+(f)
+
+Return:
+
+qNo = 2
+subPart = "d"
+markerKind = "sub_part_only"
+
+
+CASE 3: NEW MAIN QUESTION
+
+If the student clearly writes a new main question number,
+that visible main question number MUST override previous context.
+
+For example:
+
+Previous context:
+activeQNo = 1
+
+Current page:
+Q2
+
+Return:
+
+qNo = 2
+subPart = null
+markerKind = "main_question"
+
+
+CASE 4: MAIN QUESTION WITH SUB-PART
+
+If the student visibly writes:
+
+Q2 (a)
+
+Return:
+
+qNo = 2
+subPart = "a"
+markerKind = "main_question"
+
+
+STRICT RULES:
+
+1. Never treat a sub-part label as a new main question number.
+
+2. Never blindly assign the previous qNo to a clearly visible
+   new main question.
+
+3. Use previous context only when the current page visibly
+   contains a sub-part-only continuation.
+
+4. Preserve the exact visible sub-part label.
+
+5. Do not assume Roman numbering or alphabetical numbering.
+   Detect the actual format from the handwriting.
+
+6. If active main question is NONE and a sub-part-only marker
+   appears, do not invent a main question number.
+
+7. Normal numbers inside answer text are not question markers.
+
 IMPORTANT:
 
 The sub-part itself must NEVER be treated as a main question number.
@@ -269,6 +641,63 @@ PRIORITIZE STUDENT HANDWRITING.
 
 The student handwriting may be blue, black or another scan-altered color.
 
+===============================================================================
+FULL PAGE QUESTION NUMBER SEARCH - VERY IMPORTANT
+===============================================================================
+
+The question number is MOST COMMONLY written in the left-side
+question-number column or near that column.
+
+HOWEVER, THIS IS NOT A FIXED RULE.
+
+A student may write the question number ANYWHERE on the page.
+
+Possible locations include:
+
+1. Left-side question-number column.
+2. Immediately beside the question-number column.
+3. Center of the page.
+4. Right side of the page.
+5. Top/header area.
+6. Between two answer paragraphs.
+7. Inside the normal answer-writing area.
+8. At the beginning of a new answer, even if it is far away
+   from the left question-number column.
+
+IMPORTANT EXAMPLE:
+
+A student may write:
+
+"प्रश्नोत्तर सं. 1 :-"
+
+or:
+
+"Question No. 1"
+
+or simply:
+
+"1"
+
+in the CENTER or RIGHT SIDE of the page.
+
+These are valid question markers if they visually identify
+the beginning or identification of an answer.
+
+DO NOT restrict question-number detection to the left column.
+
+DO NOT assume that the left-side question-number column
+must contain every question number.
+
+Scan the COMPLETE PAGE from left to right and top to bottom.
+
+The horizontal position of a handwritten question number
+must NOT be a reason to ignore it.
+
+Identify question numbers using handwriting, surrounding text,
+visual formatting and answer-start context.
+
+Do not confuse examiner marks, awarded marks or ordinary
+numbers inside answer text with student question numbers.
 
 ===============================================================================
 QUESTION NUMBER LOCATION
@@ -436,7 +865,8 @@ Format:
   "questions": [
     {
       "qNo": 1,
-      "subPart": null,
+      "subPart": "i",
+      "markerKind": "sub_part_only",
       "markerType": "left_column",
       "x": 100,
       "y": 200,
@@ -534,6 +964,9 @@ If no genuine question marker is visible:
                                             nullable:
                                                 true,
                                         },
+                                        markerKind: {
+                                            type: Type.STRING,
+                                        },
 
                                         markerType: {
                                             type:
@@ -591,6 +1024,8 @@ If no genuine question marker is visible:
 
                                         "qNo",
 
+                                        "markerKind",
+
                                         "markerType",
 
                                         "x",
@@ -646,6 +1081,13 @@ If no genuine question marker is visible:
             rawText
         );
 
+        const usage = response.usageMetadata;
+
+        console.log("gemini used token details=", {
+            promptTokenCount: usage?.promptTokenCount,
+            candidatesTokenCount: usage?.candidatesTokenCount,
+            totalTokenCount: usage?.totalTokenCount,
+        });
 
         // ====================================================================
         // PARSE JSON
@@ -736,6 +1178,13 @@ If no genuine question marker is visible:
                             return false;
                         }
 
+                        if (
+                            !VALID_MARKER_KINDS.includes(
+                                question.markerKind
+                            )
+                        ) {
+                            return false;
+                        }
 
                         // --------------------------------------------
                         // marker type
@@ -927,44 +1376,29 @@ If no genuine question marker is visible:
 
 
                         return {
-
-                            qNo:
-                                Number(
-                                    question.qNo
-                                ),
+                            qNo: Number(question.qNo),
 
                             subPart:
-                                typeof question.subPart ===
-                                    "string"
-
+                                typeof question.subPart === "string"
                                     ? question.subPart.trim()
-
                                     : null,
 
-                            markerType:
-                                question.markerType,
+                            markerKind:
+                                question.markerKind,
+
+                            markerType: question.markerType,
 
                             x,
-
                             y,
-
                             width,
-
                             height,
 
                             answerX,
-
                             answerY,
-
                             answerWidth,
-
                             answerHeight,
 
-                            confidence:
-                                Number(
-                                    question.confidence
-                                ),
-
+                            confidence: Number(question.confidence),
                         };
 
                     }

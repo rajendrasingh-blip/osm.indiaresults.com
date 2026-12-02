@@ -33,13 +33,7 @@ const createEmptyQuestion = (qNo: number): QuestionItem => ({
     qNo,
     title: "",
     maxMarks: 0,
-    subQuestions: [
-        {
-            subPart: "",
-            title: "",
-            maxMarks: 1,
-        },
-    ],
+    subQuestions: [],
 });
 
 type ExamForm = {
@@ -81,10 +75,6 @@ const initialExamForm: ExamForm = {
 
 
 export default function CreateExamPage() {
-    // --------------------------------
-    // EXAM STATE
-    // --------------------------------
-
     const [examForm, setExamForm] =
         useState<ExamForm>(initialExamForm);
 
@@ -115,7 +105,7 @@ export default function CreateExamPage() {
     // --------------------------------
     // CONSTANTS
     // --------------------------------
-
+    console.log(questions, 'questions')
     const boards = [
         { value: "UP", label: "UP Board" },
         { value: "PSEB", label: "Punjab Board" },
@@ -404,6 +394,7 @@ export default function CreateExamPage() {
         field: "qNo" | "title" | "maxMarks",
         value: string
     ) => {
+        console.log(index, field, value, 'index,field,value');
         setQuestions((prev) =>
             prev.map((question, i) =>
                 i === index
@@ -609,11 +600,7 @@ export default function CreateExamPage() {
                     qNo: Number(question.qNo),
                     title: question.title.trim(),
 
-                    maxMarks: question.subQuestions.reduce(
-                        (total, sub) =>
-                            total + Number(sub.maxMarks || 0),
-                        0
-                    ),
+                    maxMarks: Number(question.maxMarks),
 
                     subQuestions: question.subQuestions.map((sub) => ({
                         subPart: sub.subPart.trim(),
@@ -1129,14 +1116,16 @@ export default function CreateExamPage() {
                                                     type="number"
                                                     min="1"
                                                     value={question.qNo}
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        console.log(e.target.value, 'trrtr')
                                                         handleQuestionChange(index, "qNo", e.target.value)
+                                                    }
                                                     }
                                                     className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm"
                                                 />
                                             </div>
 
-                                            <div className="md:col-span-8">
+                                            <div className="md:col-span-7">
                                                 <label className="mb-2 block text-xs font-semibold text-slate-600">
                                                     Question Title
                                                 </label>
@@ -1174,6 +1163,17 @@ export default function CreateExamPage() {
                                                     }
                                                     className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm"
                                                 />
+                                            </div>
+
+                                            <div className="flex items-center justify-end mt-4 md:col-span-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeQuestion(index)}
+                                                    className="rounded-lg px-2 py-1 text-red-500 cursor-pointer hover:bg-red-50"
+                                                    title="Remove Question"
+                                                >
+                                                    ✕
+                                                </button>
                                             </div>
                                         </div>
 

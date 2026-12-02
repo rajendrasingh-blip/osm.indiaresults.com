@@ -80,6 +80,9 @@ async function processAnswerSheetUpload(
         answerSheetId: answerSheet._id.toString(),
         pdfId,
         examId,
+        board,
+        className,
+        subject,
       },
       {
         jobId: pdfId,
