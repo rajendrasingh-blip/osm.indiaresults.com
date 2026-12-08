@@ -1094,8 +1094,6 @@ export default function ExaminerAnswerSheet() {
   // UI
   // --------------------------------------------------
 
-  console.log(questionItems, 'questionItems');
-
   return (
     <div className="h-screen w-full flex flex-col overflow-hidden bg-slate-100">
 
@@ -1276,7 +1274,6 @@ export default function ExaminerAnswerSheet() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-4">
-
             {!answerId && (
               <div className="text-center text-sm text-slate-400 py-10">
                 Select an answer sheet to start marking.

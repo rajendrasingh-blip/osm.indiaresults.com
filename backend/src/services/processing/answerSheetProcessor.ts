@@ -1159,7 +1159,10 @@ export async function processAnswerSheet(
             `Gemini detections: ${detectorResult.questions.length
             }`
         );
-
+        console.log(
+            `PAGE ${pageNumber} INPUT CONTEXT:`,
+            previousPageContext
+        );
         /* -----------------------------------------------
            MAP NORMALIZED COORDINATES
            BACK TO ORIGINAL PAGE
@@ -1226,11 +1229,28 @@ export async function processAnswerSheet(
         console.log(
             `Page ${pageNumber}: ${regions.length} regions created`
         );
+
         // --------------------------------------------------
         // UPDATE PAGE CONTEXT
         // --------------------------------------------------
 
-        for (const question of questions) {
+        const orderedQuestions = [...questions].sort(
+            (a, b) => {
+                const ay =
+                    a.region?.y1 ??
+                    a.questionNumberBox?.y ??
+                    0;
+
+                const by =
+                    b.region?.y1 ??
+                    b.questionNumberBox?.y ??
+                    0;
+
+                return ay - by;
+            }
+        );
+
+        for (const question of orderedQuestions) {
 
             const markerKind =
                 question.markerKind ??
@@ -1238,26 +1258,38 @@ export async function processAnswerSheet(
                     ? "sub_part_only"
                     : "main_question");
 
+            console.log("PAGE CONTEXT UPDATE:", {
+                qNo: question.qNo,
+                subPart: question.subPart,
+                markerKind,
+                currentContext: { ...pageContext },
+            });
+
             if (markerKind === "main_question") {
 
                 pageContext.activeQNo =
                     Number(question.qNo);
 
-                pageContext.lastSubPart =
-                    question.subPart || null;
+                // New main question means old subpart context ends.
+                pageContext.lastSubPart = null;
             }
 
             else if (
                 markerKind === "sub_part_only" &&
-                Number(question.qNo) ===
-                pageContext.activeQNo
+                Number(question.qNo) === pageContext.activeQNo
             ) {
 
-                pageContext.lastSubPart =
-                    question.subPart ||
-                    pageContext.lastSubPart;
+                if (question.subPart) {
+                    pageContext.lastSubPart =
+                        String(question.subPart);
+                }
             }
         }
+
+        console.log(
+            `PAGE ${pageNumber} FINAL CONTEXT:`,
+            pageContext
+        );
 
         /* -----------------------------------------------
            PROGRESS

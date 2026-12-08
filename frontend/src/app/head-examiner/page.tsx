@@ -1,10 +1,7 @@
-const headExaminer = () => {
+import HeadExaminer from "@/components/examiner/HeadExaminer";
 
-
+export default function headExaminerPage() {
     return (
-        <div>Head Examiner Page under developemnt</div>
+        <HeadExaminer />
     )
 }
-
-
-export default headExaminer;

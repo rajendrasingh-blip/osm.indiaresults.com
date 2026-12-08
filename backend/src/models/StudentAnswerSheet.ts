@@ -11,6 +11,8 @@ export type ProcessingStatus =
     | "ready_with_warning"
     | "failed";
 
+
+export type assignStatus = "available" | "assigned";
 export interface IStudentAnswerSheet extends Document {
 
     examId: mongoose.Types.ObjectId;
@@ -32,6 +34,9 @@ export interface IStudentAnswerSheet extends Document {
     processingError?: string;
 
     coordinateMapId?: mongoose.Types.ObjectId;
+    assignmentStatus: assignStatus;
+    assignedTo?: mongoose.Types.ObjectId;
+    assignedAt: Date;
 
     createdAt: Date;
     updatedAt: Date;
@@ -125,6 +130,23 @@ const studentAnswerSheetSchema =
             coordinateMapId: {
                 type: Schema.Types.ObjectId,
                 ref: "CoordinateMap",
+            },
+
+            assignmentStatus: {
+                type: String,
+                enum: ["available", "assigned"],
+                default: "available",
+            },
+
+            assignedTo: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                default: null,
+            },
+
+            assignedAt: {
+                type: Date,
+                default: null,
             },
         },
         {

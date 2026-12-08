@@ -11,6 +11,7 @@ import {
 import {
   answerSheetQueue,
 } from "../queues/answerSheet.queue";
+import { CoordinateMap } from "../models/CoordinateMap";
 
 async function processAnswerSheetUpload(
   file: Express.Multer.File,
@@ -346,6 +347,33 @@ export const getAllAnswerSheets = async (
 
   } catch (error: any) {
     console.error("GET ALL ANSWER SHEETS ERROR:", error);
+
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch records",
+    });
+  }
+};
+
+
+export const getAllMapedAnswerSheets = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const mapedAanswerSheets = await CoordinateMap
+      .find({})
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      message: "Records fetched successfully",
+      data: mapedAanswerSheets,
+    });
+
+  } catch (error: any) {
+    console.error("GET ALL MAPED ANSWER SHEETS ERROR:", error);
 
     res.status(500).json({
       success: false,

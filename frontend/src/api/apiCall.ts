@@ -256,5 +256,34 @@ export const updateRoleApi = async (param: any) => {
   }
 }
 
+export const assignAnswerSheetToTeacherApi = async (param: any) => {
+  try {
+    const res = await axiosBase.post("/teacher/assign-sheets", param);
+    return res.data;
+  }
+  catch (error) {
+    console.log(error);
+  }
+}
 
+export const getAssignedAnswerSheetTeacherApi = async (param: any) => {
+  const { teacherId } = param;
+  try {
+    const res = await axiosBase.get(`/teacher/assign-sheets/${teacherId}`);
+    return res.data;
+  }
+  catch (error) {
+    console.log(error);
+  }
+}
+
+export const getAssignedAnswerSummaryApi = async () => {
+  try {
+    const res = await axiosBase.get(`/teacher/assign-summary`);
+    return res.data;
+  }
+  catch (error) {
+    console.log(error);
+  }
+}
 

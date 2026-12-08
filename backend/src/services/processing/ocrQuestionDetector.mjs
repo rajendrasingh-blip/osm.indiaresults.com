@@ -12,7 +12,7 @@ import {
 // ============================================================================
 
 const MIN_QUESTION_NO = 1;
-const MAX_QUESTION_NO = 30;
+const MAX_QUESTION_NO = 150;
 
 
 // ============================================================================
@@ -861,7 +861,7 @@ async function main() {
 
     let pageContext = {
         activeQNo: null,
-        lastSubPart: null,
+        lastSubPart: "",
     };
 
     try {
@@ -1014,7 +1014,7 @@ async function main() {
 
 
     try {
-
+        console.log(pageContext, 'pageContext')
         const detected =
             await detectQuestionNumbersWithGemini({
                 imagePath,

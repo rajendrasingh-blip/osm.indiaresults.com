@@ -31,6 +31,7 @@ const UserSchema = new Schema({
     role: {
         type: String,
         enum: ["HEADEXAMINER", "EXAMINER", "ADMIN", "VIEWER"],
+        required: true,
         default: "VIEWER"
     },
     isActive: {

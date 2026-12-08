@@ -3,6 +3,7 @@ import multer from "multer";
 
 import {
   getAllAnswerSheets,
+  getAllMapedAnswerSheets,
   uploadStudentAnswerSheet,
 } from "../controllers/answerSheet.controller";
 import { getAllAnswerSheetPdf, getAnsweredQuestionData, getAnswerSheetPdf, getExaminerAnswerSheet, saveExaminerMark } from "../controllers/examiner.controller";
@@ -10,6 +11,7 @@ import { getAllAnswerSheetPdf, getAnsweredQuestionData, getAnswerSheetPdf, getEx
 const router = Router();
 
 router.get("/all", getAllAnswerSheets);
+router.get("/allMapedAnswerSheet", getAllMapedAnswerSheets);
 router.get("/allPdf", getAllAnswerSheetPdf);
 
 
