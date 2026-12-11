@@ -1,122 +1,10 @@
 import { Request, Response } from "express";
-import crypto from "crypto";
 import path from "path";
-import fs from "fs/promises";
-
 import { Exam } from "../models/Exam";
-import {
-  StudentAnswerSheet,
-} from "../models/StudentAnswerSheet";
-
-import {
-  answerSheetQueue,
-} from "../queues/answerSheet.queue";
+import { StudentAnswerSheet, } from "../models/StudentAnswerSheet";
 import { CoordinateMap } from "../models/CoordinateMap";
+import { processAnswerSheetUpload } from "../services/answerSheetUpload.service";
 
-async function processAnswerSheetUpload(
-  file: Express.Multer.File,
-  data: {
-    examId: string;
-    board: string;
-    className: string;
-    subject: string;
-    stream?: string;
-  }
-) {
-  const {
-    examId,
-    board,
-    className,
-    subject,
-    stream,
-  } = data;
-
-  const pdfId = crypto.randomUUID();
-
-  const uploadDir = path.join(
-    process.cwd(),
-    "storage",
-    "answer-sheets",
-    examId
-  );
-
-  await fs.mkdir(uploadDir, {
-    recursive: true,
-  });
-
-  const filePath = path.join(
-    uploadDir,
-    `${pdfId}.pdf`
-  );
-
-  let answerSheet: any;
-
-  try {
-    // Save PDF
-    await fs.writeFile(filePath, file.buffer);
-
-    // Create DB Record
-    answerSheet = await StudentAnswerSheet.create({
-      examId,
-
-      board,
-      className,
-      stream: stream || undefined,
-      subject,
-
-      pdfId,
-
-      originalFileName: file.originalname,
-
-      filePath,
-
-      processingStatus: "uploaded",
-      processingProgress: 0,
-    });
-
-    // Add BullMQ Job
-    await answerSheetQueue.add(
-      "process-answer-sheet",
-      {
-        answerSheetId: answerSheet._id.toString(),
-        pdfId,
-        examId,
-        board,
-        className,
-        subject,
-      },
-      {
-        jobId: pdfId,
-      }
-    );
-
-    return {
-      success: true,
-      pdfId,
-      answerSheetId: answerSheet._id,
-      originalFileName: file.originalname,
-      processingStatus: "processing",
-      processingProgress: 0,
-    };
-
-  } catch (error) {
-    // Cleanup on failure
-    if (answerSheet?._id) {
-      await StudentAnswerSheet.findByIdAndDelete(
-        answerSheet._id
-      ).catch(() => { });
-    }
-
-    await fs.unlink(filePath).catch(() => { });
-
-    throw error;
-  }
-}
-
-
-// --------------------------------
-// Common Validation
-// --------------------------------
 
 function validateUploadData(body: any) {
   const {
@@ -205,10 +93,11 @@ export async function uploadStudentAnswerSheet(
       });
     }
 
-    const result = await processAnswerSheetUpload(
-      file,
-      validation.data!
-    );
+    const result = await processAnswerSheetUpload({
+      buffer: file.buffer,
+      originalFileName: file.originalname,
+      ...validation.data!,
+    });
 
     return res.status(201).json({
       success: true,
@@ -285,10 +174,11 @@ export async function uploadBulkStudentAnswerSheets(
     // Process each PDF independently
     for (const file of files) {
       try {
-        const result = await processAnswerSheetUpload(
-          file,
-          validation.data!
-        );
+        const result = await processAnswerSheetUpload({
+          buffer: file.buffer,
+          originalFileName: file.originalname,
+          ...validation.data!,
+        });
 
         uploaded.push(result);
 

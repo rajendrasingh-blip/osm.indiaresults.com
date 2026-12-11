@@ -145,11 +145,9 @@ export const createExamApi = async (data: any) => {
       "/exam/create",
       data
     );
-
-    if (res.success) {
+    if (res.data.success) {
       return res;
     }
-
   }
   catch (error) {
     console.log(error)
@@ -287,3 +285,19 @@ export const getAssignedAnswerSummaryApi = async () => {
   }
 }
 
+export const importBoardAnswerSheets = async (data: {
+  examId: string;
+  board: string;
+  className: string;
+  subject: string;
+  stream?: string;
+  startNumber: number;
+  endNumber: number;
+}) => {
+  const response = await axiosBase.post(
+    "/answer-sheet/board-import",
+    data
+  );
+
+  return response.data.data;
+};

@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-import { getAllExamApi, uploadBulkStudentPdf, uploadStudentPdf } from "@/api/apiCall";
+import { getAllExamApi, importBoardAnswerSheets, uploadStudentPdf } from "@/api/apiCall";
 import { examStore } from "@/store/examStore";
 import { SUBJECT_CONSTANT } from "../constant/subject";
 
 export default function StudentPdfUpload() {
-  const [selectedExamId, setSelectedExamId] = useState("");
   const [selectedExam, setSelectedExam] = useState("");
   const [selectedBoard, setSelectedBoard] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
@@ -15,11 +14,13 @@ export default function StudentPdfUpload() {
   const [selectedSubject, setSelectedSubject] = useState("");
 
   const exam = examStore((state) => state.exam);
-  const [uploadMode, setUploadMode] = useState<"single" | "bulk">("single");
+  const [uploadMode, setUploadMode] = useState<"single" | "boardApi">("single");
   const [file, setFile] = useState<File | null>(null);
-  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
+  // const [bulkFiles, setBulkFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [startNumber, setStartNumber] = useState("100004");
+  const [endNumber, setEndNumber] = useState("100010");
 
   useEffect(() => {
     getAllExamApi();
@@ -165,22 +166,33 @@ export default function StudentPdfUpload() {
 
         setFile(null);
       } else {
-        if (!bulkFiles.length) {
-          setMessage("Please select PDF files");
+        const start = Number(startNumber);
+        const end = Number(endNumber);
+
+        if (!Number.isInteger(start) || !Number.isInteger(end)) {
+          setMessage("Please enter valid PDF numbers");
           return;
         }
 
-        const result = await uploadBulkStudentPdf(
-          bulkFiles,
-          uploadData
-        );
+        if (start <= 0 || end < start) {
+          setMessage("Please enter a valid number range");
+          return;
+        }
+
+        if (end - start + 1 > 5000) {
+          setMessage("Maximum 5000 PDFs can be imported at a time");
+          return;
+        }
+
+        const result = await importBoardAnswerSheets({
+          ...uploadData,
+          startNumber: start,
+          endNumber: end,
+        });
 
         setMessage(
-          `Bulk upload successful. Uploaded: ${result.uploadedCount ?? bulkFiles.length
-          } PDFs`
+          `Board import started successfully. Batch ID: ${result.batchId}`
         );
-
-        setBulkFiles([]);
       }
 
     } catch (error: any) {
@@ -332,17 +344,16 @@ export default function StudentPdfUpload() {
               type="button"
               onClick={() => {
                 setUploadMode("single");
-                setBulkFiles([]);
               }}
               className={`rounded-lg border px-4 py-3 text-sm font-semibold transition ${uploadMode === "single"
-                  ? "border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-100"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                ? "border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-100"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
                 }`}
             >
               Single PDF
             </button>
 
-            <button
+            {/* <button
               type="button"
               onClick={() => {
                 setUploadMode("bulk");
@@ -354,57 +365,73 @@ export default function StudentPdfUpload() {
                 }`}
             >
               Bulk PDFs
+            </button> */}
+
+            <button
+              type="button"
+              onClick={() => {
+                setUploadMode("boardApi");
+                setFile(null);
+              }}
+              className={`rounded-lg border px-4 py-3 text-sm font-semibold transition ${uploadMode === "boardApi"
+                ? "border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-100"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                }`}
+            >
+              Board API Import
             </button>
           </div>
         </div>
 
         {/* PDF Upload */}
         <div>
-          <label className="mb-2 block text-sm font-semibold text-slate-700">
-            {uploadMode === "single"
-              ? "Answer Sheet PDF"
-              : "Upload Multiple Answer Sheets"}
-          </label>
+          {uploadMode !== "boardApi" ? (
+            // Tumhara existing PDF file input aur selected files UI
+            // Is code ko unchanged rakho
+            <div>
+              {/* Existing PDF upload JSX */}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
-          <input
-            type="file"
-            accept="application/pdf"
-            multiple={uploadMode === "bulk"}
-            onChange={(e) => {
-              if (uploadMode === "single") {
-                setFile(e.target.files?.[0] ?? null);
-              } else {
-                setBulkFiles(Array.from(e.target.files || []));
-              }
-            }}
-            className="block w-full cursor-pointer rounded-lg border border-slate-300 bg-slate-50 text-sm text-slate-600 file:mr-4 file:border-0 file:bg-blue-50 file:px-4 file:py-3 file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
-          />
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Starting PDF Number
+                </label>
 
-          {uploadMode === "single" && file && (
-            <p className="mt-2 text-sm text-emerald-600">
-              Selected: {file.name}
-            </p>
-          )}
+                <input
+                  type="number"
+                  value={startNumber}
+                  onChange={(e) => setStartNumber(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-sm"
+                  placeholder="100004"
+                />
+              </div>
 
-          {uploadMode === "bulk" && bulkFiles.length > 0 && (
-            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="mb-3 text-sm font-semibold text-slate-700">
-                Selected PDFs: {bulkFiles.length}
-              </p>
-              <div className="max-h-40 space-y-2 overflow-y-auto">
-                {bulkFiles.map((pdf, index) => (
-                  <div
-                    key={`${pdf.name}-${index}`}
-                    className="flex justify-between gap-3 text-sm"
-                  >
-                    <span className="truncate text-slate-700">
-                      {pdf.name}
-                    </span>
-                    <span className="shrink-0 text-slate-500">
-                      {(pdf.size / 1024 / 1024).toFixed(2)} MB
-                    </span>
-                  </div>
-                ))}
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Ending PDF Number
+                </label>
+
+                <input
+                  type="number"
+                  value={endNumber}
+                  onChange={(e) => setEndNumber(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-sm"
+                  placeholder="100010"
+                />
+              </div>
+
+              <div className="md:col-span-2 rounded-lg bg-blue-50 p-4 text-sm text-blue-700">
+                PDF range: {startNumber || 0} to {endNumber || 0}
+
+                <br />
+
+                Total PDFs: {
+                  Number(endNumber) >= Number(startNumber)
+                    ? Number(endNumber) - Number(startNumber) + 1
+                    : 0
+                }
               </div>
             </div>
           )}
@@ -424,11 +451,19 @@ export default function StudentPdfUpload() {
               !selectedSubject ||
               (uploadMode === "single"
                 ? !file
-                : bulkFiles.length === 0)
+                : !startNumber ||
+                !endNumber ||
+                Number(endNumber) < Number(startNumber) ||
+                Number(endNumber) - Number(startNumber) + 1 > 5000)
             }
             className="rounded-lg bg-blue-600 px-7 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Uploading..." : "Upload Answer Sheet"}
+            {loading
+              ? "Processing..."
+              : uploadMode === "boardApi"
+                ? "Start Board Import"
+                : "Upload Answer Sheet"
+            }
           </button>
 
           {message && (

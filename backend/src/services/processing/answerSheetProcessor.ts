@@ -6,6 +6,7 @@ import { Job } from "bullmq";
 import { StudentAnswerSheet } from "../../models/StudentAnswerSheet";
 import { CoordinateMap } from "../../models/CoordinateMap";
 import { Exam } from "../../models/Exam";
+import ExamQuestion from "../../models/ExamQuestion";
 
 interface ProcessingJobData {
     answerSheetId: string;
@@ -60,7 +61,14 @@ interface DetectorResult {
     pageContext: {
         activeQNo: number | null;
         lastSubPart: string | null;
-    }
+    };
+    questionStructure: {
+        totalQuestions: number;
+        questions: {
+            qNo: number;
+            subQuestions: number;
+        }[];
+    };
     normalization?: {
         crop?: {
             left?: number;
@@ -253,6 +261,7 @@ function mapDetectorToOriginalCoordinates(
     return mapped;
 }
 
+
 /* -------------------------------------------------------
    RUN GEMINI QUESTION DETECTOR
 ------------------------------------------------------- */
@@ -263,6 +272,14 @@ async function runQuestionDetector(
     pageContext: {
         activeQNo: number | null;
         lastSubPart: string | null;
+    },
+
+    questionStructure: {
+        totalQuestions: number;
+        questions: {
+            qNo: number;
+            subQuestions: number;
+        }[]
     }
 ): Promise<DetectorResult> {
     return new Promise((resolve, reject) => {
@@ -293,7 +310,7 @@ async function runQuestionDetector(
                 detectorPath,
                 imagePath,
                 outputDir,
-                JSON.stringify(pageContext),
+                JSON.stringify({ pageContext, questionStructure }),
             ],
             {
                 cwd: process.cwd(),
@@ -946,6 +963,25 @@ export async function processAnswerSheet(
         );
     }
 
+
+    // Prepare  Question Stracture
+
+    const ExamQuestions = await ExamQuestion.findOne({
+        examId: jobData.examId,
+        board: jobData.board,
+        className: jobData.className,
+        subject: jobData.subject
+    });
+
+    const questionStructure = {
+        totalQuestions: ExamQuestions?.questions?.length || 0,
+
+        questions: ExamQuestions?.questions?.map((quest) => ({
+            qNo: Number(quest.qNo),
+            subQuestions: quest?.subQuestions?.length || 0
+        })) || []
+    };
+
     /* ---------------------------------------------------
        PDF PATH
     --------------------------------------------------- */
@@ -1152,17 +1188,20 @@ export async function processAnswerSheet(
             await runQuestionDetector(
                 imagePath,
                 pageDetectorDir,
-                previousPageContext
+                previousPageContext,
+                questionStructure
             );
 
         console.log(
             `Gemini detections: ${detectorResult.questions.length
             }`
         );
+
         console.log(
             `PAGE ${pageNumber} INPUT CONTEXT:`,
             previousPageContext
         );
+
         /* -----------------------------------------------
            MAP NORMALIZED COORDINATES
            BACK TO ORIGINAL PAGE
@@ -1176,6 +1215,88 @@ export async function processAnswerSheet(
                         detectorResult
                     )
             );
+
+        // FIX: Assign sub-parts to the active main question.
+        // Run this immediately after Gemini detections are received,
+        // BEFORE unique detections and region creation.
+
+        let currentPageActiveQNo: number | null =
+            previousPageContext.activeQNo;
+
+        const orderedDetections = [...mappedQuestions].sort((a, b) => {
+            const ay = a.region?.y1 ?? a.questionNumberBox?.y ?? 0;
+            const by = b.region?.y1 ?? b.questionNumberBox?.y ?? 0;
+
+            return ay - by;
+        });
+
+        for (const question of orderedDetections) {
+
+            const markerKind =
+                question.markerKind ??
+                (question.subPart ? "sub_part_only" : "main_question");
+
+            // A clearly detected main question changes the active parent.
+            if (markerKind === "main_question") {
+
+                const detectedQNo = Number(question.qNo);
+
+                if (
+                    Number.isInteger(detectedQNo) &&
+                    detectedQNo >= 1
+                ) {
+                    currentPageActiveQNo = detectedQNo;
+                }
+
+                continue;
+            }
+
+            if (
+                markerKind === "sub_part_only" &&
+                currentPageActiveQNo !== null
+            ) {
+
+                // Check whether this parent question has subquestions
+                // in the configured exam structure.
+                const parentQuestion = questionStructure.questions.find(
+                    (item) =>
+                        Number(item.qNo) === currentPageActiveQNo
+                );
+
+                const parentHasSubQuestions =
+                    Number(parentQuestion?.subQuestions ?? 0) > 0;
+
+                if (!parentHasSubQuestions) {
+                    console.warn(
+                        "[PARENT CORRECTION SKIPPED - STRUCTURE CHECK]",
+                        {
+                            detectedQNo: question.qNo,
+                            activeQNo: currentPageActiveQNo,
+                            subPart: question.subPart,
+                            configuredSubQuestions:
+                                parentQuestion?.subQuestions ?? 0,
+                        }
+                    );
+
+                    continue;
+                }
+
+                if (Number(question.qNo) !== currentPageActiveQNo) {
+                    console.warn(
+                        "[PARENT QUESTION CORRECTION]",
+                        {
+                            detectedQNo: question.qNo,
+                            correctedQNo: currentPageActiveQNo,
+                            subPart: question.subPart,
+                            configuredSubQuestions:
+                                parentQuestion?.subQuestions,
+                        }
+                    );
+                }
+
+                question.qNo = currentPageActiveQNo;
+            }
+        }
 
         /* -----------------------------------------------
            DEDUPLICATE
@@ -1267,11 +1388,12 @@ export async function processAnswerSheet(
 
             if (markerKind === "main_question") {
 
-                pageContext.activeQNo =
-                    Number(question.qNo);
+                pageContext.activeQNo = Number(question.qNo);
 
-                // New main question means old subpart context ends.
-                pageContext.lastSubPart = null;
+                // Preserve sub-part if main heading includes one, e.g. Q2(a).
+                pageContext.lastSubPart = question.subPart
+                    ? String(question.subPart)
+                    : null;
             }
 
             else if (

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "worker": "ts-node-dev --respawn --transpile-only src/workers/answerSheet.worker.ts",
+    "board-import": "ts-node-dev --respawn --transpile-only src/workers/boardImport.worker.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "debug": "ts-node-dev --respawn --transpile-only --inspect=127.0.0.1:9229 src/server.ts"

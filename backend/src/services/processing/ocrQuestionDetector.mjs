@@ -864,13 +864,30 @@ async function main() {
         lastSubPart: "",
     };
 
+    let questionStructure = {
+        totalQuestions: 0,
+        questions: [],
+    };
+
     try {
+        const detectorContext = JSON.parse(
+            process.argv[4] || "{}"
+        );
+
         pageContext = {
             ...pageContext,
-            ...JSON.parse(
-                process.argv[4] || "{}"
-            ),
+            ...(detectorContext.pageContext ?? {})
         };
+
+        questionStructure = {
+            ...questionStructure,
+            ...(detectorContext.questionStructure ?? {}),
+        };
+
+        if (!Array.isArray(questionStructure.questions)) {
+            questionStructure.questions = [];
+        }
+
     } catch {
         console.warn(
             "Invalid page context. Using empty context."
@@ -1021,6 +1038,7 @@ async function main() {
                 imageWidth: width,
                 imageHeight: height,
                 pageContext,
+                questionStructure
             });
 
 

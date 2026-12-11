@@ -105,7 +105,7 @@ export default function CreateExamPage() {
     // --------------------------------
     // CONSTANTS
     // --------------------------------
-    console.log(questions, 'questions')
+
     const boards = [
         { value: "UP", label: "UP Board" },
         { value: "PSEB", label: "Punjab Board" },
@@ -394,7 +394,6 @@ export default function CreateExamPage() {
         field: "qNo" | "title" | "maxMarks",
         value: string
     ) => {
-        console.log(index, field, value, 'index,field,value');
         setQuestions((prev) =>
             prev.map((question, i) =>
                 i === index
@@ -472,7 +471,7 @@ export default function CreateExamPage() {
                         {
                             subPart: "",
                             title: "",
-                            maxMarks: 0,
+                            maxMarks: 1,
                         },
                     ],
                 };

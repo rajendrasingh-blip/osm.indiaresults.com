@@ -16,9 +16,7 @@ export default function UploadPage() {
         </p>
 
         <div className="mt-8">
-          <StudentPdfUpload
-
-          />
+          <StudentPdfUpload />
         </div>
 
       </div>

@@ -19,7 +19,7 @@ export interface ExamForm {
     height: number;
   };
 }
-interface Exam {
+export interface Exam {
   name: string;
   board: string;
   className: string;

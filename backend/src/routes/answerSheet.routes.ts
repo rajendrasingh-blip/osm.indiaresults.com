@@ -7,7 +7,7 @@ import {
   uploadStudentAnswerSheet,
 } from "../controllers/answerSheet.controller";
 import { getAllAnswerSheetPdf, getAnsweredQuestionData, getAnswerSheetPdf, getExaminerAnswerSheet, saveExaminerMark } from "../controllers/examiner.controller";
-
+import { importBoardAnswerSheets } from "../controllers/boardImport.controller";
 const router = Router();
 
 router.get("/all", getAllAnswerSheets);
@@ -39,7 +39,7 @@ router.post(
   uploadStudentAnswerSheet
 );
 
-
+router.post("/board-import",importBoardAnswerSheets);
 
 router.get("/:answerSheetId", getExaminerAnswerSheet);
 router.get("/:answerSheetId/pdf", getAnswerSheetPdf);
